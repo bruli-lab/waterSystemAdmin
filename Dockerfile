@@ -18,7 +18,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags "-s -w" -o /out/server ./cmd/server
 
-FROM alpine:3.24
+FROM alpine:3.25
 
 ARG APP_UID=10001
 ARG APP_GID=10001
