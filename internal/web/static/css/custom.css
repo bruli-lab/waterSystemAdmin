@@ -878,6 +878,12 @@ code, .ws-mono {
     }
 }
 
+.ws-relay-form {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
 .ws-relay {
     background: var(--ws-surface);
     border: 1px solid var(--ws-line);
@@ -886,6 +892,43 @@ code, .ws-mono {
     display: flex;
     flex-direction: column;
     gap: 12px;
+    height: 100%;
+    position: relative;
+    cursor: pointer;
+    user-select: none;
+}
+
+.ws-relay-check {
+    position: absolute;
+    top: 12px;
+    right: 14px;
+    color: var(--ws-water);
+    visibility: hidden;
+}
+
+.btn-check:checked + .ws-relay {
+    border-color: var(--ws-water);
+    background: var(--ws-water-soft);
+}
+
+.btn-check:checked + .ws-relay .ws-relay-check {
+    visibility: visible;
+}
+
+.btn-check:disabled + .ws-relay {
+    cursor: not-allowed;
+    opacity: .6;
+}
+
+.btn-check:focus-visible + .ws-relay {
+    outline: 3px solid var(--bs-focus-ring-color);
+    outline-offset: 2px;
+}
+
+.ws-relay-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
 }
 
 .ws-relay .ws-num {
@@ -897,11 +940,6 @@ code, .ws-mono {
     font-size: .95rem;
     line-height: 1.3;
     flex: 1;
-}
-
-.ws-relay form,
-.ws-relay .btn {
-    width: 100%;
 }
 
 /* Logs */

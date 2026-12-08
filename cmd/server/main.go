@@ -116,7 +116,7 @@ func routes(app *web.App) http.Handler {
 	mux.HandleFunc("POST /clean/{id}", auth(app.Clean))
 
 	mux.HandleFunc("GET /relays", auth(app.Relays))
-	mux.HandleFunc("POST /relays/{id}/test", auth(app.TestRelay))
+	mux.HandleFunc("POST /relays/test", auth(app.TestRelays))
 
 	mux.HandleFunc("GET /programs", auth(app.Programs))
 	mux.HandleFunc("/programs/new", auth(app.CreateProgram))
