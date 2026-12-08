@@ -1,27 +1,57 @@
 {{define "content"}}
 <div class="ws-page-head">
     <h1>Relays</h1>
-    <span class="ws-meta">Each test switches the relay on and off</span>
+    <span class="ws-meta">Select the relays to test: each one switches on and off</span>
 </div>
 {{template "alerts" .}}
 {{$cleaning := .Cleaning}}
-<span class="ws-label">Zone relays</span>
-<div class="ws-relay-grid">
-    {{range .Data}}{{if le .ID 4}}{{template "relay" (relayItem . $cleaning)}}{{end}}{{end}}
-</div>
-<span class="ws-label">Pumps and valves</span>
-<div class="ws-relay-grid">
-    {{range .Data}}{{if gt .ID 4}}{{template "relay" (relayItem . $cleaning)}}{{end}}{{end}}
-</div>
+<form id="relaysForm" class="ws-relay-form" method="POST" action="/relays/test"
+      data-confirm-title="Test relays?" data-confirm="" data-confirm-action="Test relays" data-confirm-variant="primary">
+    <span class="ws-label">Zone relays</span>
+    <div class="ws-relay-grid">
+        {{range .Data}}{{if le .ID 4}}{{template "relay" (relayItem . $cleaning)}}{{end}}{{end}}
+    </div>
+    <span class="ws-label">Pumps and valves</span>
+    <div class="ws-relay-grid">
+        {{range .Data}}{{if gt .ID 4}}{{template "relay" (relayItem . $cleaning)}}{{end}}{{end}}
+    </div>
+    <div class="ws-relay-actions">
+        <button type="button" class="btn btn-ghost btn-sm" id="relaysToggle"{{if $cleaning}} disabled{{end}}>Select all</button>
+        <button type="submit" class="btn btn-primary btn-sm" id="relaysSubmit" disabled><i class="bi bi-power"></i><span>Test selected</span></button>
+    </div>
+</form>
+
+<script>
+    (() => {
+        const form = document.getElementById("relaysForm");
+        const boxes = [...form.querySelectorAll('input[name="relays"]')];
+        const submit = document.getElementById("relaysSubmit");
+        const toggle = document.getElementById("relaysToggle");
+        const update = () => {
+            const names = boxes.filter(cb => cb.checked).map(cb => cb.dataset.name);
+            submit.disabled = names.length === 0 || {{$cleaning}};
+            submit.querySelector("span").textContent = names.length ? `Test selected (${names.length})` : "Test selected";
+            toggle.textContent = names.length === boxes.length ? "Clear" : "Select all";
+            form.dataset.confirm = `${names.join(", ")} will switch on and then off, one after another.`;
+        };
+        boxes.forEach(cb => cb.addEventListener("change", update));
+        toggle.addEventListener("click", () => {
+            const all = boxes.every(cb => cb.checked);
+            boxes.forEach(cb => cb.checked = !all);
+            update();
+        });
+        update();
+    })();
+</script>
 {{end}}
 
 {{define "relay"}}
-<div class="ws-relay">
-    <span class="ws-num">{{printf "%02d" .Relay.ID}}</span>
-    <strong>{{.Relay.Name}}</strong>
-    <form method="POST" action="/relays/{{.Relay.ID}}/test"
-          data-confirm-title="Test {{.Relay.Name}}?" data-confirm="The relay will switch on and then off." data-confirm-action="Test relay" data-confirm-variant="primary">
-        <button type="submit" class="btn btn-ws btn-sm"{{if .Cleaning}} disabled{{end}}><i class="bi bi-power"></i>Test</button>
-    </form>
-</div>
+<label class="ws-relay-option">
+    <input class="btn-check" type="checkbox" name="relays" value="{{.Relay.ID}}" data-name="{{.Relay.Name}}"{{if .Cleaning}} disabled{{end}}>
+    <span class="ws-relay">
+        <span class="ws-num">{{printf "%02d" .Relay.ID}}</span>
+        <strong>{{.Relay.Name}}</strong>
+        <i class="bi bi-check-circle-fill ws-relay-check"></i>
+    </span>
+</label>
 {{end}}
