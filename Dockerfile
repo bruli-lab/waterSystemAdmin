@@ -23,7 +23,8 @@ FROM alpine:3.25
 ARG APP_UID=10001
 ARG APP_GID=10001
 
-RUN addgroup -S -g "${APP_GID}" app \
+RUN apk upgrade --no-cache \
+    && addgroup -S -g "${APP_GID}" app \
     && adduser -S -D -H -u "${APP_UID}" -G app app
 
 COPY --from=builder --chown=${APP_UID}:${APP_GID} --chmod=0555 /out/server /usr/local/bin/server
