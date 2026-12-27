@@ -4,6 +4,11 @@ vars:
   APP: 'admin'
   DOCKER_COMPOSE: 'COMPOSE_BAKE=true docker compose'
   GOLANGCI_LINT_VERSION: 'v2.16.0'
+  PENTEST_COMPOSE: 'docker compose -f docker-compose.pentest.yaml'
+  PENTEST_URL: 'http://localhost:8197'
+  PENTEST_SCANNER: >-
+    docker run --rm --init --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges
+    --network watersystemadmin-pentest_default -v "$PWD/.pentest:/out" pentest-casa
 
 tasks:
   default:
@@ -99,3 +104,107 @@ tasks:
     deps:
       - fumpt
       - lint
+
+  pentest:
+    desc: Start a throwaway copy of a version and scan it (REF=v1.2.3, by default the newest tag)
+    cmds:
+      - task: pentest-up
+        vars: {REF: '{{.REF}}'}
+      - task: pentest-scan
+
+  pentest-up:
+    desc: Start the throwaway copy with a fake irrigation API (REF=v1.2.3, by default the newest tag)
+    vars:
+      NEWEST:
+        sh: git tag --sort=-v:refname | head -n1
+      REF: '{{.REF | default .NEWEST}}'
+    cmds:
+      - echo "🚀 Building {{.REF}} with the production Dockerfile..."
+      - git archive --format=tar "{{.REF}}" | docker build -q -t watersystemadmin:pentest -
+      - '{{.PENTEST_COMPOSE}} up -d --build'
+      - curl -fsS --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null {{.PENTEST_URL}}/healthz
+      - task: pentest-session
+      - echo "💧 {{.REF}} at {{.PENTEST_URL}}, test password in .pentest/user.env"
+
+  pentest-session:
+    internal: true
+    silent: true
+    cmds:
+      - |
+        set -euo pipefail
+        mkdir -p .pentest
+        chmod 700 .pentest
+        [ -f .pentest/user.env ] || printf 'PASSWORD=%s\n' "$(openssl rand -hex 16)" > .pentest/user.env
+        . .pentest/user.env
+        rm -f .pentest/session.cookies
+        curl -sS -o /dev/null --data-urlencode "password=$PASSWORD" --data-urlencode "re-password=$PASSWORD" {{.PENTEST_URL}}/password
+        curl -sS -o /dev/null -c .pentest/session.cookies --data-urlencode "password=$PASSWORD" {{.PENTEST_URL}}/login
+        grep -q "session" .pentest/session.cookies || { echo "❌ Cannot log in; run task pentest-down and start again"; exit 1; }
+
+  pentest-scan:
+    desc: Scan the running throwaway copy; fails if nuclei finds a vulnerability at SEVERITY or above (default low)
+    preconditions:
+      - sh: docker image inspect pentest-casa
+        msg: "Build the scanner first: ./pt build in the pentest-casa project"
+      - sh: curl -fsS -o /dev/null {{.PENTEST_URL}}/healthz
+        msg: "Run task pentest-up first"
+    cmds:
+      - task: pentest-session
+      - task: pentest-scanners
+      - |
+        set -euo pipefail
+        case "{{.SEVERITY | default "low"}}" in
+          info)     levels="info|low|medium|high|critical" ;;
+          low)      levels="low|medium|high|critical" ;;
+          medium)   levels="medium|high|critical" ;;
+          high)     levels="high|critical" ;;
+          critical) levels="critical" ;;
+          *) echo "SEVERITY must be info, low, medium, high or critical"; exit 2 ;;
+        esac
+        findings="$(sort -u .pentest/nuclei-anonymous.txt .pentest/nuclei-session.txt)"
+        echo "📋 nuclei findings:"; [ -n "$findings" ] && printf '%s\n' "$findings" || echo "  (none)"
+        echo "📋 Paths found with a session:"; cat .pentest/paths-session.txt
+        serious="$(printf '%s\n' "$findings" | grep -E "\] \[($levels)\] " || true)"
+        if [ -n "$serious" ]; then
+          echo "❌ Vulnerabilities at severity {{.SEVERITY | default "low"}} or above:"
+          printf '%s\n' "$serious"
+          exit 1
+        fi
+        echo "✅ No vulnerability at severity {{.SEVERITY | default "low"}} or above."
+
+  pentest-scanners:
+    internal: true
+    deps:
+      - task: pentest-nuclei
+        vars: {NAME: anonymous}
+      - task: pentest-nuclei
+        vars: {NAME: session}
+      - pentest-paths
+
+  pentest-nuclei:
+    internal: true
+    silent: true
+    cmds:
+      - |
+        set -euo pipefail
+        header=()
+        if [ "{{.NAME}}" = session ]; then header=(-H "Cookie: session=$(awk '$6 == "session" {print $7}' .pentest/session.cookies)"); fi
+        : > .pentest/nuclei-{{.NAME}}.txt
+        {{.PENTEST_SCANNER}} nuclei -u http://app:8080 -t /opt/nuclei-templates/http/ \
+          -etags dos,intrusive,fuzz,bruteforce,brute-force,default-login \
+          -rl 150 -c 25 -dr -ni -duc -nc -silent "${header[@]}" -o /out/nuclei-{{.NAME}}.txt > /dev/null
+
+  pentest-paths:
+    internal: true
+    silent: true
+    cmds:
+      - |
+        set -euo pipefail
+        {{.PENTEST_SCANNER}} ffuf -u http://app:8080/FUZZ -w /usr/share/dirb/wordlists/common.txt -rate 150 -t 10 -ac \
+          -noninteractive -s -H "Cookie: session=$(awk '$6 == "session" {print $7}' .pentest/session.cookies)" > .pentest/paths-session.txt
+
+  pentest-down:
+    desc: Remove the throwaway copy with its data and password (keeps the results)
+    cmds:
+      - '{{.PENTEST_COMPOSE}} down -v'
+      - rm -f .pentest/user.env .pentest/session.cookies

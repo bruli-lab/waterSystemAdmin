@@ -128,7 +128,7 @@ func routes(app *web.App) http.Handler {
 	mux.HandleFunc("/programs/edit/{type}/{hour}", auth(app.EditProgram))
 	mux.HandleFunc("/programs/weekly/edit/{weekday}", auth(app.EditWeeklyProgram))
 	mux.HandleFunc("/programs/temperature/edit/{temperature}", auth(app.EditTemperatureProgram))
-	return http.NewCrossOriginProtection().Handler(mux)
+	return web.SecurityHeaders(http.NewCrossOriginProtection().Handler(mux))
 }
 
 func runServer(ctx context.Context, log *slog.Logger, conf *config.Config, srv *http.Server) error {

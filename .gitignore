@@ -31,3 +31,6 @@ go.work.sum
 # .idea/
 # .vscode/
 tmp/
+
+# Pentest results and test credentials
+/.pentest/
